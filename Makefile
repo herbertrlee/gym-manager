@@ -29,7 +29,7 @@ test: ## Run backend tests (needs Docker for testcontainers)
 	cd backend && uv run pytest
 
 lint: ## Lint + typecheck backend and frontend
-	cd backend && uv run ruff format --check . && uv run ruff check . && uv run pyright
+	cd backend && uv run ruff format --check . && uv run ruff check . && uv run pyrefly check
 	cd frontend && npm run lint && npm run typecheck
 
 check: lint test ## Everything CI runs

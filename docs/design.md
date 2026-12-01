@@ -32,7 +32,7 @@ Out of scope for v1: students, promotion readiness, MCP server, gym maintenance,
 | Networking | **No VPC.** Lambdas run in the default Lambda network with internet egress. | Neon is reached over TLS. This avoids NAT costs and the hardest early AWS topic. |
 | IaC | **Terraform** (AWS provider), with state in S3 using native locking (`use_lockfile`) | Prior Terraform experience on GCP means the learning goes into AWS resources, not a new IaC tool. It's also portable on a résumé. State storage costs fractions of a cent. |
 | CI/CD | GitHub Actions (public repo, so it's free), OIDC → IAM role | No long-lived AWS keys. |
-| Tooling | `uv`, `ruff`, `pyright`, `pytest` + testcontainers Postgres, `docker compose` for local dev | |
+| Tooling | `uv`, `ruff`, `pyrefly`, `pytest` + testcontainers Postgres, `docker compose` for local dev | |
 
 **Decisions and alternatives considered:**
 - **REST over GraphQL.** It's FastAPI's native model. One client with ~10 screens doesn't need GraphQL's flexibility. Per-route auth and logging are simpler.
@@ -146,7 +146,7 @@ Other rules:
 **Environments:** a single `prod` env, plus local dev via `docker compose` (Postgres) and `uvicorn`. Local auth uses a stub JWT. A `dev` env is nearly free to add later, using a second Neon branch and an `envs/dev` Terraform root.
 
 **GitHub Actions:**
-- **PR:** ruff, pyright, pytest (testcontainers Postgres, including the concurrent-claim test), a check that the generated TS client is up to date, frontend lint/typecheck/test/build, and an IaC plan/diff posted as a PR comment.
+- **PR:** ruff, pyrefly, pytest (testcontainers Postgres, including the concurrent-claim test), a check that the generated TS client is up to date, frontend lint/typecheck/test/build, and an IaC plan/diff posted as a PR comment.
 - **main:** the same checks, then build and push the image to ECR, then `alembic upgrade head`, then `terraform apply` with the new image tag, then upload frontend assets to S3 and invalidate CloudFront.
 - Auth to AWS uses GitHub OIDC → a deploy role. Neon credentials live in GitHub Actions secrets.
 

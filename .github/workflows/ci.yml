@@ -26,7 +26,7 @@ jobs:
       - name: Lint
         run: uv run ruff check .
       - name: Typecheck
-        run: uv run pyright
+        run: uv run pyrefly check
       - name: Test (testcontainers Postgres)
         run: uv run pytest
       - name: OpenAPI spec is up to date
