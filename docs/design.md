@@ -4,32 +4,46 @@ Status: **Draft, awaiting approval** · 2026-12-01
 
 ## 1. Goal
 
-Replace the coaches' WhatsApp coordination with something just as fast:
+Give coaches a coordination tool that's as fast as sending a message:
 
 1. **Schedule + cover requests:** post "need a cover"; any coach claims it, first come first served. The schedule always shows who is actually teaching.
 2. **Monthly theme + class logs:** an admin sets the theme; coaches log what they taught in under a minute.
 3. **Auth:** coach and admin roles from day one.
 
-Out of scope for v1: students, promotion readiness, MCP server, gym maintenance.
+Out of scope for v1: students, promotion readiness, MCP server, gym maintenance, any WhatsApp integration or share links.
 
 ## 2. Stack
 
 | Layer | Choice | Why |
 |---|---|---|
-| Frontend | React + TypeScript + Vite, `vite-plugin-pwa` | Installable PWA with a service worker (needed for web push). The most portfolio-legible frontend choice. |
-| Hosting (FE) | S3 + CloudFront (+ ACM cert, Route 53) | Standard AWS static hosting; costs about nothing at this scale. |
-| API | Python 3.13, FastAPI + Mangum on **Lambda**, **API Gateway HTTP API** | Your strongest language. Lambda + HTTP API is the core AWS serverless skill set. |
-| DB | **RDS Postgres** (`db.t4g.micro`, single-AZ), SQLAlchemy 2.0 + Alembic | The data is relational, and later features (promotion readiness, "who's teaching Tuesday?") are query-heavy. Your Postgres expertise lets the learning budget go to AWS. |
-| Async | SQS → sender Lambda | Push fan-out happens off the request path, with retries and a DLQ. |
-| Auth | **Cognito** user pool, groups `admin` / `coach` | Your stated goal. The HTTP API's JWT authorizer validates tokens with no code. |
-| Networking | VPC, private subnets for Lambda + RDS, **fck-nat** instance (t4g.nano) for egress | Lambdas need outbound access for web push and AWS APIs. A managed NAT Gateway costs ~$32/mo; fck-nat costs ~$3. |
-| IaC | **AWS CDK (Python)** | IaC in a language you know. CDK is the AWS-native choice. |
-| CI/CD | GitHub Actions, OIDC → IAM role | No long-lived AWS keys. |
-| Tooling | `uv`, `ruff`, `pyright`, `pytest` + testcontainers Postgres | |
+**Constraint: $0/month.** Everything runs on always-free tiers. Anything with a standing monthly charge is avoided or called out explicitly.
 
-**Alternative considered: DynamoDB instead of RDS.** A conditional write handles the claim well. With no VPC, no NAT and no DB instance, the whole thing runs for about $1/mo. I'd still pick Postgres because of the relational data and future analytics. The cost of that choice is VPC/NAT complexity, which is itself good AWS learning. This is the decision most worth pushing back on.
+| Layer | Choice | Why |
+|---|---|---|
+| Frontend | React + TypeScript, **client-side SPA** built with Vite, `vite-plugin-pwa` | Everything is behind login, so SSR buys nothing and would add a Node server to host. The SPA builds to static files, and service workers (needed for push) are simplest here. |
+| FE libraries | React Router, **TanStack Query**, Tailwind + shadcn/ui, Vitest + Playwright | TanStack Query handles caching and optimistic updates, which is what makes the app feel instant. |
+| API contract | **REST**, with a TS client generated from FastAPI's OpenAPI spec (`@hey-api/openapi-ts`) | Typed end to end without a GraphQL layer. A breaking backend change fails the frontend build in CI. |
+| API | Python 3.13, FastAPI + Mangum on **Lambda**, exposed via a **Function URL behind CloudFront** | No API Gateway, which isn't always free. The SPA and API share one origin (`/api/*`), so there's no CORS. |
+| DB | **Neon** Postgres (free plan), SQLAlchemy 2.0 + Alembic | Real Postgres that's free with no time limit. It scales to zero after 5 minutes idle and wakes in a few hundred ms. Use the pooled connection string and `NullPool` in Lambda. Pick the AWS region closest to the gym and run Lambda in the same region. |
+| Async | SQS → sender Lambda; EventBridge Scheduler for daily jobs | Push fan-out happens off the request path, with retries and a DLQ. |
+| Auth | **Cognito** user pool (Essentials tier), groups `admin` / `coach` | Free up to 10k MAU, permanently. |
+| Config/secrets | SSM Parameter Store (SecureString) | Free, where Secrets Manager costs $0.40 per secret per month. |
+| Email | SES (for Cognito invites and email OTP) | About $0.10 per 1,000 emails, effectively $0. |
+| Networking | **No VPC.** Lambdas run in the default Lambda network with internet egress. | Neon is reached over TLS. This avoids NAT costs and the hardest early AWS topic. |
+| IaC | *CDK (Python) or Terraform: undecided, see open questions* | |
+| CI/CD | GitHub Actions (public repo, so it's free), OIDC → IAM role | No long-lived AWS keys. |
+| Tooling | `uv`, `ruff`, `pyright`, `pytest` + testcontainers Postgres, `docker compose` for local dev | |
 
-**Est. cost:** about $5/mo during the RDS free-tier year, then about $20–25/mo. RDS is ~$15 including storage. The NAT instance plus its public IPv4 is ~$7. Everything else rounds to $0 at ~10 users. Cognito is free under 10k MAU.
+**Decisions and alternatives considered:**
+- **REST over GraphQL.** It's FastAPI's native model. One client with ~10 screens doesn't need GraphQL's flexibility. Per-route auth and logging are simpler.
+- **Neon over RDS.** The smallest RDS option (`db.t4g.micro` + 20 GB) is about $14/mo on-demand, or about $8–10/mo with reserved instances. A private VPC adds about $4–7/mo for NAT or endpoints. The AWS Free plan only covers 6 months.
+- **Neon over Aurora Serverless v2.** Aurora isn't $0, takes ~15 s to resume from pause, and needs a VPC or the Data API.
+- **Neon over Aurora DSQL.** DSQL has a free tier, but it's only partly Postgres-compatible: no foreign keys, limited DDL, and optimistic concurrency.
+- **Neon over self-hosted Postgres on EC2.** That's about $11/mo plus the ops work.
+- **Neon over DynamoDB.** DynamoDB is free, but it gives up relational modeling and SQLAlchemy.
+- *Possible later demo:* an RDS + VPC CDK stack, deployed briefly and then torn down, documented in an ADR.
+
+**Est. cost:** $0/mo, apart from occasional cents for SES. An AWS Budgets alert at $1 is set up on day one.
 
 ## 3. Data model
 
@@ -45,7 +59,7 @@ class_session    id, template_id NULL, program_id, starts_at, ends_at,
                  status (scheduled|cancelled),
                  UNIQUE (template_id, starts_at)
 cover_request    id, session_id, requested_by, note, status (open|claimed|cancelled),
-                 claimed_by NULL, claimed_at NULL, share_token UNIQUE, created_at
+                 claimed_by NULL, claimed_at NULL, created_at
                  -- partial unique: one live request per session
                  UNIQUE (session_id) WHERE status IN ('open','claimed')
 monthly_theme    id, program_id, month (date, 1st of month), title, description,
@@ -60,10 +74,9 @@ push_subscription id, coach_id, endpoint UNIQUE, p256dh, auth, created_at, last_
 ## 4. Cover-claim flow
 
 ```
-Coach A: POST /sessions/{id}/cover-requests      → row status=open, share_token
+Coach A: POST /sessions/{id}/cover-requests      → row status=open
          → enqueue "cover.created" → push to all active coaches except A
-         → UI offers "Copy for WhatsApp":
-           "🥋 Cover needed: Tue 3 Dec 6:00pm Fundamentals (Gi) — https://<app>/c/<token>"
+           (tapping the notification opens the request in the app)
 Coach B: POST /cover-requests/{id}/claim
 ```
 
@@ -85,7 +98,6 @@ Other rules:
 - **Claimer releases** a claimed request: status → `open`, `assigned_coach_id` → back to the requester, and everyone is re-notified. *(See open question 2.)*
 - **Admins** can reassign any session directly.
 - Claiming a session that has already started → 409.
-- **Share link** `/c/<token>` opens the app on that request. Logged-out users go through login first. The WhatsApp text carries the details, so there's no Open Graph preview in v1.
 
 ## 5. Monthly theme + class logs
 
@@ -98,7 +110,7 @@ Other rules:
 - Cognito user pool. **Self-signup is disabled.** Admins invite coaches through `AdminCreateUser` from an in-app admin screen.
 - Sign-in uses **passkeys, with email OTP as the fallback** (Cognito Essentials tier). Nobody types a password on a phone mid-class. Refresh token validity is 90 days, so in practice you stay logged in.
 - Groups are `admin` and `coach`; an admin is also a coach. The `cognito:groups` claim in the ID/access token drives authorization.
-- API Gateway's JWT authorizer rejects bad tokens. A FastAPI dependency resolves `sub` → `coach` row and enforces roles (`require_admin`).
+- A FastAPI dependency verifies the Cognito access token: signature checked against the pool's JWKS (cached), plus `iss`, `token_use` and `client_id`. It then resolves `sub` → `coach` row and enforces roles (`require_admin`).
 - A post-confirmation trigger (or first-login upsert) creates the `coach` row.
 - Students will be added later as a third group with no schema change to auth.
 
@@ -112,23 +124,30 @@ Other rules:
 
 ## 8. Deploy & CI/CD
 
-**CDK stacks:** `Network` (VPC, fck-nat) · `Data` (RDS, DB secret) · `Auth` (Cognito) · `Api` (HTTP API, Lambdas, SQS, EventBridge schedule) · `Web` (S3, CloudFront, cert, DNS).
+**AWS resources (grouped into stacks or modules):**
+- **Auth:** Cognito user pool, app client, groups, SES identity.
+- **Api:** API Lambda + Function URL, sender Lambda, SQS queue + DLQ, the session-materializer Lambda on an EventBridge Scheduler, SSM parameters.
+- **Web:** private S3 bucket, plus CloudFront with two behaviors: default → S3, `/api/*` → Function URL. It's served on the free `*.cloudfront.net` domain; a custom domain can come later.
 
-**Migrations:** the DB is private, so Alembic runs inside a `migrate` Lambda. CI invokes it after deploying `Api` and before shifting traffic.
+**Function URL auth:** `AuthType NONE`, and the app verifies the JWT on every request. CloudFront adds a secret header that the app checks, so direct hits on the Function URL are rejected. This avoids an awkward catch with CloudFront's signed access to Lambda (OAC): it would make the SPA compute a body hash on every POST and PUT.
 
-**Environments:** a single `prod` AWS account/env, plus local dev via `docker compose` (Postgres) and `uvicorn`. Local auth uses a stub JWT. A second `dev` env would double the RDS cost; it can be added later as a CDK stage.
+**Database:** one Neon project with a `main` branch for prod. The connection string lives in SSM. Migrations run with Alembic **straight from CI**: Neon is reachable over the internet, so no migration Lambda is needed. A step before deploy runs `alembic upgrade head`, and migrations must stay backward-compatible with the running code (expand/contract).
+
+**Environments:** a single `prod` env, plus local dev via `docker compose` (Postgres) and `uvicorn`. Local auth uses a stub JWT. A `dev` env is nearly free to add later, using a second Neon branch and a second stack instance.
 
 **GitHub Actions:**
-- **PR:** ruff, pyright, pytest (testcontainers Postgres, including the concurrent-claim test), frontend lint/typecheck/test/build, `cdk synth`, and `cdk diff` posted as a PR comment.
-- **main:** the same checks, then `cdk deploy --all`, then invoke `migrate`, then upload frontend assets to S3 and invalidate CloudFront.
-- Auth to AWS uses GitHub OIDC → a deploy role scoped to the CDK bootstrap roles.
+- **PR:** ruff, pyright, pytest (testcontainers Postgres, including the concurrent-claim test), a check that the generated TS client is up to date, frontend lint/typecheck/test/build, and an IaC plan/diff posted as a PR comment.
+- **main:** the same checks, then `alembic upgrade head`, then deploy infra + Lambdas, then upload frontend assets to S3 and invalidate CloudFront.
+- Auth to AWS uses GitHub OIDC → a deploy role. Neon credentials live in GitHub Actions secrets.
+
+**Day-one AWS account setup:** MFA on root, an IAM Identity Center user for daily use, a $1 AWS Budgets alert, and a decision on staying on the Free plan or upgrading to Paid. The Free plan suspends the account after 6 months.
 
 ## 9. Repo layout
 
 ```
 backend/    FastAPI app, domain, Alembic, tests
 frontend/   React PWA
-infra/      CDK app (Python)
+infra/      IaC (CDK or Terraform)
 docs/       this doc + ADRs
 .github/workflows/
 ```
@@ -138,5 +157,5 @@ docs/       this doc + ADRs
 1. **Programs:** are themes per program (Gi / No-Gi / Kids), or one gym-wide theme? *(The design assumes per program.)*
 2. **Release a claim:** can a claimer release a cover after claiming it, and if so, until how close to class?
 3. **Cover requests:** do they ever target a specific coach ("can Ana cover?"), or are they always open to everyone? *(The design assumes always open.)*
-4. **Domain:** do you have one? CloudFront plus ACM wants one for a clean PWA install.
-5. **DynamoDB vs RDS:** are you OK with the ~$20/mo after year one, or do you want the near-free DynamoDB route?
+4. **IaC:** CDK (Python, AWS-native) or Terraform (portable)?
+5. **Custom domain:** buy one later? It costs ~$12/yr plus $0.50/mo for Route 53, or use a free DNS provider instead.
