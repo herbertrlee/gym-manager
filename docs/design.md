@@ -23,7 +23,7 @@ Out of scope for v1: students, promotion readiness, MCP server, gym maintenance,
 | Frontend | React + TypeScript, **client-side SPA** built with Vite, `vite-plugin-pwa` | Everything is behind login, so SSR buys nothing and would add a Node server to host. The SPA builds to static files, and service workers (needed for push) are simplest here. |
 | FE libraries | React Router, **TanStack Query**, Tailwind + shadcn/ui, Vitest + Playwright | TanStack Query handles caching and optimistic updates, which is what makes the app feel instant. |
 | API contract | **REST**, with a TS client generated from FastAPI's OpenAPI spec (`@hey-api/openapi-ts`) | Typed end to end without a GraphQL layer. A breaking backend change fails the frontend build in CI. |
-| API | Python 3.13, FastAPI + Mangum on **Lambda**, exposed via a **Function URL behind CloudFront** | No API Gateway, which isn't always free. The SPA and API share one origin (`/api/*`), so there's no CORS. |
+| API | Python 3.15, FastAPI + Mangum on **Lambda**, exposed via a **Function URL behind CloudFront** | No API Gateway, which isn't always free. The SPA and API share one origin (`/api/*`), so there's no CORS. |
 | DB | **Neon** Postgres (free plan), SQLAlchemy 2.0 + Alembic | Real Postgres that's free with no time limit. It scales to zero after 5 minutes idle and wakes in a few hundred ms. Use the pooled connection string and `NullPool` in Lambda. Pick the AWS region closest to the gym and run Lambda in the same region. |
 | Async | SQS → sender Lambda; EventBridge Scheduler for daily jobs | Push fan-out happens off the request path, with retries and a DLQ. |
 | Auth | **Cognito** user pool (Essentials tier), groups `admin` / `coach` | Free up to 10k MAU, permanently. |
