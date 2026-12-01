@@ -1,23 +1,29 @@
 {
   "components": {
     "schemas": {
+      "DependencyState": {
+        "enum": [
+          "ok",
+          "unavailable"
+        ],
+        "title": "DependencyState",
+        "type": "string"
+      },
+      "HealthState": {
+        "enum": [
+          "ok",
+          "degraded"
+        ],
+        "title": "HealthState",
+        "type": "string"
+      },
       "HealthStatus": {
         "properties": {
           "database": {
-            "enum": [
-              "ok",
-              "unavailable"
-            ],
-            "title": "Database",
-            "type": "string"
+            "$ref": "#/components/schemas/DependencyState"
           },
           "status": {
-            "enum": [
-              "ok",
-              "degraded"
-            ],
-            "title": "Status",
-            "type": "string"
+            "$ref": "#/components/schemas/HealthState"
           }
         },
         "required": [

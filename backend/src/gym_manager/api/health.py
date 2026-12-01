@@ -1,4 +1,4 @@
-from typing import Literal
+from enum import StrEnum
 
 from fastapi import APIRouter, Response, status
 from pydantic import BaseModel
@@ -10,9 +10,19 @@ from gym_manager.db import SessionDep
 router = APIRouter(tags=["health"])
 
 
+class HealthState(StrEnum):
+    OK = "ok"
+    DEGRADED = "degraded"
+
+
+class DependencyState(StrEnum):
+    OK = "ok"
+    UNAVAILABLE = "unavailable"
+
+
 class HealthStatus(BaseModel):
-    status: Literal["ok", "degraded"]
-    database: Literal["ok", "unavailable"]
+    status: HealthState
+    database: DependencyState
 
 
 @router.get("/health")
@@ -22,5 +32,5 @@ def health(session: SessionDep, response: Response) -> HealthStatus:
         session.execute(text("SELECT 1"))
     except SQLAlchemyError:
         response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
-        return HealthStatus(status="degraded", database="unavailable")
-    return HealthStatus(status="ok", database="ok")
+        return HealthStatus(status=HealthState.DEGRADED, database=DependencyState.UNAVAILABLE)
+    return HealthStatus(status=HealthState.OK, database=DependencyState.OK)
