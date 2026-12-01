@@ -30,7 +30,7 @@ Out of scope for v1: students, promotion readiness, MCP server, gym maintenance,
 | Config/secrets | SSM Parameter Store (SecureString) | Free, where Secrets Manager costs $0.40 per secret per month. |
 | Email | SES (for Cognito invites and email OTP) | About $0.10 per 1,000 emails, effectively $0. |
 | Networking | **No VPC.** Lambdas run in the default Lambda network with internet egress. | Neon is reached over TLS. This avoids NAT costs and the hardest early AWS topic. |
-| IaC | *CDK (Python) or Terraform: undecided, see open questions* | |
+| IaC | **Terraform** (AWS provider), with state in S3 using native locking (`use_lockfile`) | Prior Terraform experience on GCP means the learning goes into AWS resources, not a new IaC tool. It's also portable on a résumé. State storage costs fractions of a cent. |
 | CI/CD | GitHub Actions (public repo, so it's free), OIDC → IAM role | No long-lived AWS keys. |
 | Tooling | `uv`, `ruff`, `pyright`, `pytest` + testcontainers Postgres, `docker compose` for local dev | |
 
@@ -41,7 +41,8 @@ Out of scope for v1: students, promotion readiness, MCP server, gym maintenance,
 - **Neon over Aurora DSQL.** DSQL has a free tier, but it's only partly Postgres-compatible: no foreign keys, limited DDL, and optimistic concurrency.
 - **Neon over self-hosted Postgres on EC2.** That's about $11/mo plus the ops work.
 - **Neon over DynamoDB.** DynamoDB is free, but it gives up relational modeling and SQLAlchemy.
-- *Possible later demo:* an RDS + VPC CDK stack, deployed briefly and then torn down, documented in an ADR.
+- **Terraform over CDK.** It builds on existing experience, so the new learning is AWS itself.
+- *Possible later demo:* an RDS + VPC Terraform module, deployed briefly and then torn down, documented in an ADR.
 
 **Est. cost:** $0/mo, apart from occasional cents for SES. An AWS Budgets alert at $1 is set up on day one.
 
@@ -124,7 +125,11 @@ Other rules:
 
 ## 8. Deploy & CI/CD
 
-**AWS resources (grouped into stacks or modules):**
+**Terraform layout:** a one-time `bootstrap/` root, applied by hand, creates the state bucket and the GitHub OIDC deploy role. The main `envs/prod` root composes modules `auth`, `api` and `web`.
+
+**Lambda packaging:** CI builds the zips. For the API, that's `uv export` → `pip install --target` with `--platform manylinux2014_aarch64`, for arm64 Lambdas. Terraform deploys them through `filename` + `source_code_hash`, so one `terraform apply` ships both infra and code.
+
+**AWS resources (by module):**
 - **Auth:** Cognito user pool, app client, groups, SES identity.
 - **Api:** API Lambda + Function URL, sender Lambda, SQS queue + DLQ, the session-materializer Lambda on an EventBridge Scheduler, SSM parameters.
 - **Web:** private S3 bucket, plus CloudFront with two behaviors: default → S3, `/api/*` → Function URL. It's served on the free `*.cloudfront.net` domain; a custom domain can come later.
@@ -133,7 +138,7 @@ Other rules:
 
 **Database:** one Neon project with a `main` branch for prod. The connection string lives in SSM. Migrations run with Alembic **straight from CI**: Neon is reachable over the internet, so no migration Lambda is needed. A step before deploy runs `alembic upgrade head`, and migrations must stay backward-compatible with the running code (expand/contract).
 
-**Environments:** a single `prod` env, plus local dev via `docker compose` (Postgres) and `uvicorn`. Local auth uses a stub JWT. A `dev` env is nearly free to add later, using a second Neon branch and a second stack instance.
+**Environments:** a single `prod` env, plus local dev via `docker compose` (Postgres) and `uvicorn`. Local auth uses a stub JWT. A `dev` env is nearly free to add later, using a second Neon branch and an `envs/dev` Terraform root.
 
 **GitHub Actions:**
 - **PR:** ruff, pyright, pytest (testcontainers Postgres, including the concurrent-claim test), a check that the generated TS client is up to date, frontend lint/typecheck/test/build, and an IaC plan/diff posted as a PR comment.
@@ -147,7 +152,7 @@ Other rules:
 ```
 backend/    FastAPI app, domain, Alembic, tests
 frontend/   React PWA
-infra/      IaC (CDK or Terraform)
+infra/      Terraform: bootstrap/, modules/, envs/prod/
 docs/       this doc + ADRs
 .github/workflows/
 ```
@@ -157,5 +162,4 @@ docs/       this doc + ADRs
 1. **Programs:** are themes per program (Gi / No-Gi / Kids), or one gym-wide theme? *(The design assumes per program.)*
 2. **Release a claim:** can a claimer release a cover after claiming it, and if so, until how close to class?
 3. **Cover requests:** do they ever target a specific coach ("can Ana cover?"), or are they always open to everyone? *(The design assumes always open.)*
-4. **IaC:** CDK (Python, AWS-native) or Terraform (portable)?
-5. **Custom domain:** buy one later? It costs ~$12/yr plus $0.50/mo for Route 53, or use a free DNS provider instead.
+4. **Custom domain:** buy one later? It costs ~$12/yr plus $0.50/mo for Route 53, or use a free DNS provider instead.
