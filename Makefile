@@ -23,7 +23,7 @@ web: ## Run the Vite dev server on :5173 (proxies /api to :8000)
 	cd frontend && npm run dev
 
 openapi: ## Re-export the OpenAPI spec for the frontend client generator
-	cd backend && uv run python -m gym_manager.export_openapi ../frontend/openapi.json
+	cd backend && uv run gym-manager openapi ../frontend/openapi.json
 
 test: ## Run backend tests (needs Docker for testcontainers)
 	cd backend && uv run pytest

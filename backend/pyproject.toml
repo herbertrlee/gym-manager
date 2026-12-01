@@ -9,8 +9,12 @@ dependencies = [
     "psycopg[binary]>=3.3.9",
     "pydantic-settings>=2.16.3",
     "sqlalchemy>=2.1.9",
+    "typer>=0.29.3",
     "uvicorn>=0.55.0",
 ]
+
+[project.scripts]
+gym-manager = "gym_manager.cli:app"
 
 [build-system]
 requires = ["hatchling"]
