@@ -16,14 +16,14 @@ Out of scope for v1: students, promotion readiness, MCP server, gym maintenance,
 
 | Layer | Choice | Why |
 |---|---|---|
-**Constraint: $0/month.** Everything runs on always-free tiers. Anything with a standing monthly charge is avoided or called out explicitly.
+**Constraint: keep it cheap, with a hard ceiling of $30/month.** Free tiers come first. A paid resource is fine when it buys something specific, and its monthly cost is written down next to it.
 
 | Layer | Choice | Why |
 |---|---|---|
 | Frontend | React + TypeScript, **client-side SPA** built with Vite, `vite-plugin-pwa` | Everything is behind login, so SSR buys nothing and would add a Node server to host. The SPA builds to static files, and service workers (needed for push) are simplest here. |
 | FE libraries | React Router, **TanStack Query**, Tailwind + shadcn/ui, Vitest + Playwright | TanStack Query handles caching and optimistic updates, which is what makes the app feel instant. |
 | API contract | **REST**, with a TS client generated from FastAPI's OpenAPI spec (`@hey-api/openapi-ts`) | Typed end to end without a GraphQL layer. A breaking backend change fails the frontend build in CI. |
-| API | Python 3.15, FastAPI + Mangum on **Lambda**, exposed via a **Function URL behind CloudFront** | No API Gateway, which isn't always free. The SPA and API share one origin (`/api/*`), so there's no CORS. |
+| API | Python 3.15, FastAPI on **Lambda as a container image** (ECR), via the Lambda Web Adapter, exposed via a **Function URL behind CloudFront** | No API Gateway, which isn't always free. The SPA and API share one origin (`/api/*`), so there's no CORS. |
 | DB | **Neon** Postgres (free plan), SQLAlchemy 2.0 + Alembic | Real Postgres that's free with no time limit. It scales to zero after 5 minutes idle and wakes in a few hundred ms. Use the pooled connection string and `NullPool` in Lambda. Pick the AWS region closest to the gym and run Lambda in the same region. |
 | Async | SQS → sender Lambda; EventBridge Scheduler for daily jobs | Push fan-out happens off the request path, with retries and a DLQ. |
 | Auth | **Cognito** user pool (Essentials tier), groups `admin` / `coach` | Free up to 10k MAU, permanently. |
@@ -41,10 +41,11 @@ Out of scope for v1: students, promotion readiness, MCP server, gym maintenance,
 - **Neon over Aurora DSQL.** DSQL has a free tier, but it's only partly Postgres-compatible: no foreign keys, limited DDL, and optimistic concurrency.
 - **Neon over self-hosted Postgres on EC2.** That's about $11/mo plus the ops work.
 - **Neon over DynamoDB.** DynamoDB is free, but it gives up relational modeling and SQLAlchemy.
+- **Container images over zip packages.** Local dev and prod run the same image, so there's no cross-compiling native deps for Lambda. The cost is ECR storage at a few cents per month: the one deliberate exception to $0. Lambda can only pull from a private ECR repo in the same region, so GHCR or ECR Public aren't options.
 - **Terraform over CDK.** It builds on existing experience, so the new learning is AWS itself.
 - *Possible later demo:* an RDS + VPC Terraform module, deployed briefly and then torn down, documented in an ADR.
 
-**Est. cost:** $0/mo, apart from occasional cents for SES. An AWS Budgets alert at $1 is set up on day one.
+**Est. cost:** about $0.05/mo. That's ECR storage for ~2 images at ~200 MB each ($0.10/GB-month), which may be covered by ECR's 500 MB first-year allowance, plus occasional cents for SES. AWS Budgets alerts at $5 (unexpected spend) and $25 (near the ceiling) are set up on day one.
 
 ## 3. Data model
 
@@ -127,11 +128,15 @@ Other rules:
 
 **Terraform layout:** a one-time `bootstrap/` root, applied by hand, creates the state bucket and the GitHub OIDC deploy role. The main `envs/prod` root composes modules `auth`, `api` and `web`.
 
-**Lambda packaging:** CI builds the zips. For the API, that's `uv export` → `pip install --target` with `--platform manylinux2014_aarch64`, for arm64 Lambdas. Terraform deploys them through `filename` + `source_code_hash`, so one `terraform apply` ships both infra and code.
+**Lambda packaging: one container image** (`backend/Dockerfile`), built for arm64 and pushed to a private ECR repo tagged with the git SHA:
+- The base is `python:3.15-slim` plus the **Lambda Web Adapter** extension. The API Lambda runs plain `uvicorn`, exactly as locally, and the adapter turns Function URL events into HTTP requests. There's no Mangum and no Lambda-specific code path for the API.
+- The **worker Lambdas** (push sender, session materializer) use the same image with a different command: Lambda's runtime interface client (`awslambdaric`) calls a normal handler function. One image means one build and one set of dependencies.
+- Local dev uses `docker compose` to run the same image against local Postgres, alongside the faster `make api` hot-reload loop.
+- An ECR lifecycle policy keeps the last 3 images. Terraform sets each function's `image_uri` to the SHA tag, so one `terraform apply` ships infra and code together.
 
 **AWS resources (by module):**
 - **Auth:** Cognito user pool, app client, groups, SES identity.
-- **Api:** API Lambda + Function URL, sender Lambda, SQS queue + DLQ, the session-materializer Lambda on an EventBridge Scheduler, SSM parameters.
+- **Api:** ECR repository + lifecycle policy, API Lambda + Function URL, sender Lambda, SQS queue + DLQ, the session-materializer Lambda on an EventBridge Scheduler, SSM parameters.
 - **Web:** private S3 bucket, plus CloudFront with two behaviors: default → S3, `/api/*` → Function URL. It's served on the free `*.cloudfront.net` domain; a custom domain can come later.
 
 **Function URL auth:** `AuthType NONE`, and the app verifies the JWT on every request. CloudFront adds a secret header that the app checks, so direct hits on the Function URL are rejected. This avoids an awkward catch with CloudFront's signed access to Lambda (OAC): it would make the SPA compute a body hash on every POST and PUT.
@@ -142,10 +147,10 @@ Other rules:
 
 **GitHub Actions:**
 - **PR:** ruff, pyright, pytest (testcontainers Postgres, including the concurrent-claim test), a check that the generated TS client is up to date, frontend lint/typecheck/test/build, and an IaC plan/diff posted as a PR comment.
-- **main:** the same checks, then `alembic upgrade head`, then deploy infra + Lambdas, then upload frontend assets to S3 and invalidate CloudFront.
+- **main:** the same checks, then build and push the image to ECR, then `alembic upgrade head`, then `terraform apply` with the new image tag, then upload frontend assets to S3 and invalidate CloudFront.
 - Auth to AWS uses GitHub OIDC → a deploy role. Neon credentials live in GitHub Actions secrets.
 
-**Day-one AWS account setup:** MFA on root, an IAM Identity Center user for daily use, a $1 AWS Budgets alert, and a decision on staying on the Free plan or upgrading to Paid. The Free plan suspends the account after 6 months.
+**Day-one AWS account setup:** MFA on root, an IAM Identity Center user for daily use, AWS Budgets alerts at $5 and $25, and a decision on staying on the Free plan or upgrading to Paid. The Free plan suspends the account after 6 months.
 
 ## 9. Repo layout
 
