@@ -19,3 +19,6 @@ __pycache__/
 *.tfstate
 *.tfstate.*
 *.tfvars
+
+# alembic-git-revisions: generated only where git history isn't available
+backend/migrations/revision_chain.json

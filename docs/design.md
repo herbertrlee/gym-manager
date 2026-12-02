@@ -141,7 +141,7 @@ Other rules:
 
 **Function URL auth:** `AuthType NONE`, and the app verifies the JWT on every request. CloudFront adds a secret header that the app checks, so direct hits on the Function URL are rejected. This avoids an awkward catch with CloudFront's signed access to Lambda (OAC): it would make the SPA compute a body hash on every POST and PUT.
 
-**Database:** one Neon project with a `main` branch for prod. The connection string lives in SSM. Migrations run with Alembic **straight from CI**: Neon is reachable over the internet, so no migration Lambda is needed. A step before deploy runs `alembic upgrade head`, and migrations must stay backward-compatible with the running code (expand/contract).
+**Database:** one Neon project with a `main` branch for prod. The connection string lives in SSM. Migrations run with Alembic **straight from CI**: Neon is reachable over the internet, so no migration Lambda is needed. A step before deploy runs `alembic upgrade head`, and migrations must stay backward-compatible with the running code (expand/contract). Migrations don't hardcode `down_revision`: [alembic-git-revisions](https://github.com/Mergifyio/alembic-git-revisions) chains them in git commit order after a static `0000_baseline`, so parallel branches (or parallel agents) never create multiple heads. Every job that runs Alembic needs a full-history checkout (`fetch-depth: 0`).
 
 **Environments:** a single `prod` env, plus local dev via `docker compose` (Postgres) and `uvicorn`. Local auth uses a stub JWT. A `dev` env is nearly free to add later, using a second Neon branch and an `envs/dev` Terraform root.
 

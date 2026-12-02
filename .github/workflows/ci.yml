@@ -17,6 +17,10 @@ jobs:
         working-directory: backend
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Full history: migrations are chained by git commit order
+          # (alembic-git-revisions), which a shallow clone gets wrong.
+          fetch-depth: 0
       - uses: astral-sh/setup-uv@v10.4.1
         with:
           enable-cache: true
