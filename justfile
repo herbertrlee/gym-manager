@@ -35,20 +35,44 @@ web:
 openapi:
     uv run gym-manager openapi ../frontend/openapi.json
 
+# Fail if the committed OpenAPI spec is stale
+[working-directory: 'backend']
+openapi-check:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    fresh=$(mktemp)
+    trap 'rm -f "$fresh"' EXIT
+    uv run gym-manager openapi "$fresh"
+    if ! diff -u ../frontend/openapi.json "$fresh"; then
+        echo "error: frontend/openapi.json is stale. Run 'just openapi' and commit it." >&2
+        exit 1
+    fi
+
 # Run backend tests (needs Docker for testcontainers)
 [working-directory: 'backend']
 test:
     uv run pytest
 
 # Lint + typecheck backend and frontend
-lint:
-    cd backend && uv run ruff format --check . && uv run ruff check . && uv run pyrefly check
-    cd frontend && npm run lint && npm run typecheck
+lint: lint-backend lint-frontend
+
+# Check backend formatting, lint and types
+[working-directory: 'backend']
+lint-backend:
+    uv run ruff format --check .
+    uv run ruff check .
+    uv run pyrefly check
+
+# Lint + typecheck the frontend
+[working-directory: 'frontend']
+lint-frontend:
+    npm run lint
+    npm run typecheck
 
 # Build the frontend for production
 [working-directory: 'frontend']
 build:
     npm run build
 
-# Everything CI runs: lint, test and build
-check: lint test build
+# Everything CI runs
+check: lint openapi-check test build
