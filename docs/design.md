@@ -10,22 +10,20 @@ Give coaches a coordination tool that's as fast as sending a message:
 2. **Monthly theme + class logs:** an admin sets the theme; coaches log what they taught in under a minute.
 3. **Auth:** coach and admin roles from day one.
 
-Out of scope for v1: students, promotion readiness, MCP server, gym maintenance, any WhatsApp integration or share links.
+Out of scope for v1: notifications (web push, PWA install), students, promotion readiness, MCP server, gym maintenance, any WhatsApp integration or share links. See §7 for how notifications could come back.
 
 ## 2. Stack
 
-| Layer | Choice | Why |
-|---|---|---|
 **Constraint: keep it cheap, with a hard ceiling of $30/month.** Free tiers come first. A paid resource is fine when it buys something specific, and its monthly cost is written down next to it.
 
 | Layer | Choice | Why |
 |---|---|---|
-| Frontend | React + TypeScript, **client-side SPA** built with Vite, `vite-plugin-pwa` | Everything is behind login, so SSR buys nothing and would add a Node server to host. The SPA builds to static files, and service workers (needed for push) are simplest here. |
+| Frontend | React + TypeScript, **client-side SPA** built with Vite | Everything is behind login, so SSR buys nothing and would add a Node server to host. The SPA builds to static files. |
 | FE libraries | React Router, **TanStack Query**, Tailwind + shadcn/ui, Vitest + Playwright | TanStack Query handles caching and optimistic updates, which is what makes the app feel instant. |
 | API contract | **REST**, with a TS client generated from FastAPI's OpenAPI spec (`@hey-api/openapi-ts`) | Typed end to end without a GraphQL layer. A breaking backend change fails the frontend build in CI. |
 | API | Python 3.15, FastAPI on **Lambda as a container image** (ECR), via the Lambda Web Adapter, exposed via a **Function URL behind CloudFront** | No API Gateway, which isn't always free. The SPA and API share one origin (`/api/*`), so there's no CORS. |
 | DB | **Neon** Postgres (free plan), SQLAlchemy 2.0 + Alembic | Real Postgres that's free with no time limit. It scales to zero after 5 minutes idle and wakes in a few hundred ms. Use the pooled connection string and `NullPool` in Lambda. Pick the AWS region closest to the gym and run Lambda in the same region. |
-| Async | SQS → sender Lambda; EventBridge Scheduler for daily jobs | Push fan-out happens off the request path, with retries and a DLQ. |
+| Scheduled jobs | EventBridge Scheduler → Lambda | Runs the daily session materializer (§3). Free at this volume. |
 | Auth | **Cognito** user pool (Essentials tier), groups `admin` / `coach` | Free up to 10k MAU, permanently. |
 | Config/secrets | SSM Parameter Store (SecureString) | Free, where Secrets Manager costs $0.40 per secret per month. |
 | Email | SES (for Cognito invites and email OTP) | About $0.10 per 1,000 emails, effectively $0. |
@@ -67,7 +65,6 @@ cover_request    id, session_id, requested_by, note, status (open|claimed|cancel
 monthly_theme    id, program_id, month (date, 1st of month), title, description,
                  UNIQUE (program_id, month)
 class_log        id, session_id UNIQUE, coach_id, techniques text, notes text, created_at
-push_subscription id, coach_id, endpoint UNIQUE, p256dh, auth, created_at, last_ok_at
 ```
 
 - **Sessions are materialized** from templates on a rolling 8-week window. A daily EventBridge-scheduled Lambda does this, and it's idempotent through the unique constraint. This gives covers and logs a real row to point at, and one-off changes (holiday cancellations, extra seminars) are plain row edits.
@@ -77,8 +74,7 @@ push_subscription id, coach_id, endpoint UNIQUE, p256dh, auth, created_at, last_
 
 ```
 Coach A: POST /sessions/{id}/cover-requests      → row status=open
-         → enqueue "cover.created" → push to all active coaches except A
-           (tapping the notification opens the request in the app)
+         (other coaches see it on the schedule next time they open the app)
 Coach B: POST /cover-requests/{id}/claim
 ```
 
@@ -97,7 +93,7 @@ UPDATE class_session SET assigned_coach_id = :me WHERE id = :session_id;
 
 Other rules:
 - **Requester cancels** an open request: status → `cancelled`.
-- **Claimer releases** a claimed request: status → `open`, `assigned_coach_id` → back to the requester, and everyone is re-notified. *(See open question 2.)*
+- **Claimer releases** a claimed request: status → `open`, `assigned_coach_id` → back to the requester. *(See open question 2.)*
 - **Admins** can reassign any session directly.
 - Claiming a session that has already started → 409.
 
@@ -116,13 +112,15 @@ Other rules:
 - A post-confirmation trigger (or first-login upsert) creates the `coach` row.
 - Students will be added later as a third group with no schema change to auth.
 
-## 7. Notifications
+## 7. Notifications (deferred)
 
-- **Web Push with VAPID.** The keys live in SSM Parameter Store (SecureString). The service worker subscribes after the user taps "Enable notifications". The browser requires a user gesture for this.
-- Events: `cover.created` goes to all active coaches except the requester. `cover.claimed` goes to the requester ("Ana is covering your Tue 6pm"). `cover.reopened` goes to everyone.
-- The API commits, then sends a message to SQS. A sender Lambda uses `pywebpush` to fan out. A `404/410` from the push service deletes that subscription. Failures retry, then go to a DLQ.
-- **iOS caveat:** web push works on iOS 16.4+ **only when the PWA is installed to the home screen.** Onboarding needs an "Add to Home Screen" step for iPhone users.
-- **Known gap:** if SQS is unreachable right after commit, a notification is lost (it's logged). A transactional outbox would close that gap. I'm deferring it as a deliberate, documented trade-off.
+**Not in v1.** Coaches see open cover requests on the schedule when they open the app. v1 focuses on getting the schedule, covers, themes and logs right first.
+
+If notifications come back, the notes so far:
+- **Web push** needs a service worker, VAPID keys (SSM) and a `push_subscription` table. Fan-out would go through SQS and a sender Lambda, off the request path.
+- **iOS caveat:** web push works on iOS 16.4+ **only when the app is installed to the home screen as a PWA**, so iPhone support means adding a web app manifest and an install step.
+- Events worth sending: a cover is requested (to all other coaches), claimed (to the requester) and reopened (to everyone).
+- Cheaper first step to consider: email via SES, which is already set up for Cognito.
 
 ## 8. Deploy & CI/CD
 
@@ -130,13 +128,13 @@ Other rules:
 
 **Lambda packaging: one container image** (`backend/Dockerfile`), built for arm64 and pushed to a private ECR repo tagged with the git SHA:
 - The base is `python:3.15-slim` plus the **Lambda Web Adapter** extension. The API Lambda runs plain `uvicorn`, exactly as locally, and the adapter turns Function URL events into HTTP requests. There's no Mangum and no Lambda-specific code path for the API.
-- The **worker Lambdas** (push sender, session materializer) use the same image with a different command: Lambda's runtime interface client (`awslambdaric`) calls a normal handler function. One image means one build and one set of dependencies.
+- The **session-materializer Lambda** uses the same image with a different command: Lambda's runtime interface client (`awslambdaric`) calls a normal handler function. One image means one build and one set of dependencies.
 - Local dev uses `docker compose` to run the same image against local Postgres, alongside the faster `make api` hot-reload loop.
 - An ECR lifecycle policy keeps the last 3 images. Terraform sets each function's `image_uri` to the SHA tag, so one `terraform apply` ships infra and code together.
 
 **AWS resources (by module):**
 - **Auth:** Cognito user pool, app client, groups, SES identity.
-- **Api:** ECR repository + lifecycle policy, API Lambda + Function URL, sender Lambda, SQS queue + DLQ, the session-materializer Lambda on an EventBridge Scheduler, SSM parameters.
+- **Api:** ECR repository + lifecycle policy, API Lambda + Function URL, the session-materializer Lambda on an EventBridge Scheduler, SSM parameters.
 - **Web:** private S3 bucket, plus CloudFront with two behaviors: default → S3, `/api/*` → Function URL. It's served on the free `*.cloudfront.net` domain; a custom domain can come later.
 
 **Function URL auth:** `AuthType NONE`, and the app verifies the JWT on every request. CloudFront adds a secret header that the app checks, so direct hits on the Function URL are rejected. This avoids an awkward catch with CloudFront's signed access to Lambda (OAC): it would make the SPA compute a body hash on every POST and PUT.
@@ -156,7 +154,7 @@ Other rules:
 
 ```
 backend/    FastAPI app, domain, Alembic, tests
-frontend/   React PWA
+frontend/   React SPA
 infra/      Terraform: bootstrap/, modules/, envs/prod/
 docs/       this doc + ADRs
 .github/workflows/
