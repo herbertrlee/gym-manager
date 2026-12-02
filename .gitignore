@@ -19,3 +19,6 @@ __pycache__/
 *.tfstate
 *.tfstate.*
 *.tfvars
+
+# Claude Code: personal per-machine overrides
+.claude/settings.local.json
