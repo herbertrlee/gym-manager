@@ -1,0 +1,60 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(make help)",
+      "Bash(make setup)",
+      "Bash(make db)",
+      "Bash(make db-stop)",
+      "Bash(make migrate)",
+      "Bash(make openapi)",
+      "Bash(make test)",
+      "Bash(make lint)",
+      "Bash(make check)",
+      "Bash(uv sync *)",
+      "Bash(uv run pytest *)",
+      "Bash(uv run ruff *)",
+      "Bash(uv run pyrefly *)",
+      "Bash(uv run alembic upgrade *)",
+      "Bash(uv run alembic heads *)",
+      "Bash(uv run alembic history *)",
+      "Bash(uv run alembic current *)",
+      "Bash(uv run gym-manager openapi *)",
+      "Bash(npm run lint)",
+      "Bash(npm run typecheck)",
+      "Bash(npm run build)",
+      "Bash(npm run generate)",
+      "Bash(git status *)",
+      "Bash(git diff *)",
+      "Bash(git log *)",
+      "Bash(git branch *)",
+      "Bash(git fetch *)",
+      "Bash(gh pr checks *)",
+      "Bash(gh pr view *)",
+      "Bash(gh pr list *)",
+      "Bash(gh issue list *)",
+      "Bash(gh issue view *)",
+      "Bash(gh label list *)",
+      "Bash(gh run list *)",
+      "Bash(gh run view *)",
+      "Bash(git switch *)",
+      "Bash(git pull *)",
+      "Bash(git add *)",
+      "Bash(git commit *)",
+      "Bash(git push *)",
+      "Bash(gh pr create *)",
+      "Bash(gh pr edit *)",
+      "Bash(gh issue edit *)",
+      "Bash(gh issue comment *)"
+    ],
+    "deny": [
+      "Bash(git push --force *)",
+      "Bash(git push -f *)",
+      "Bash(git push --force-with-lease *)",
+      "Bash(git push origin --delete *)",
+      "Bash(git push --delete *)"
+    ],
+    "ask": [
+      "Bash(gh pr merge *)"
+    ]
+  }
+}
