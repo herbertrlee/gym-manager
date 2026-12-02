@@ -30,7 +30,7 @@ Other commands: `make test`, `make lint`, `make check` (everything CI runs), and
 
 ```
 backend/    FastAPI app (src/gym_manager), Alembic migrations, tests
-frontend/   React PWA; src/client is generated from openapi.json (git-ignored)
+frontend/   React SPA; src/client is generated from openapi.json (git-ignored)
 docs/       design doc
 infra/      Terraform (coming with the AWS work)
 ```
