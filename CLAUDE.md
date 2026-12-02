@@ -10,14 +10,14 @@ A web app for BJJ coaches: class schedule, first-come-first-served cover request
 
 ## Commands
 
-Run everything through `make` from the repo root (`make help` lists the targets):
+Run everything through `just` from the repo root (`just --list` lists the recipes):
 
-- `make db` / `make migrate`: start local Postgres (Docker) and apply migrations
-- `make api` / `make web`: dev servers on :8000 and :5173. Vite proxies `/api` to the API.
-- `make check`: everything CI runs (ruff format + lint, pyrefly, pytest, oxlint, tsc, vite build). **Run it before every commit.**
-- `make openapi`: re-export `frontend/openapi.json` after any API change and commit it. CI fails if it's stale.
+- `just db` / `just migrate`: start local Postgres (Docker) and apply migrations
+- `just api` / `just web`: dev servers on :8000 and :5173. Vite proxies `/api` to the API.
+- `just check`: everything CI runs (ruff format + lint, pyrefly, pytest, oxlint, tsc, vite build). **Run it before every commit.**
+- `just openapi`: re-export `frontend/openapi.json` after any API change and commit it. CI fails if it's stale.
 
-Backend tests use testcontainers, so they need a Docker runtime (OrbStack locally) but not `make db`.
+Backend tests use testcontainers, so they need a Docker runtime (OrbStack locally) but not `just db`.
 
 ## Conventions
 
