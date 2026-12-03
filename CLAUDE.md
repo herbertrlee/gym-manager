@@ -41,6 +41,7 @@ Work is tracked in **GitHub Issues** on this repo, through the `gh` CLI.
 ## Workflow
 
 - **One branch and one PR per change, never commit to `main`.** To work an issue end to end (branch, implement, verify, PR, CI), use `/issue <number>`.
+- **Parallel agents use long-lived worktrees** at `../gym-manager-worktrees/claude-0N`, each with a local-only home branch of the same name (never pushed). To start an issue there, run `/reset-worktree` (merge `origin/main` into the home branch, reinstall deps), then `/issue <n>`. Feature branches are always created from `origin/main`.
 - **Keep PRs scoped to their stated purpose.** Unrelated fixes get their own PR.
 - **Never hide `git push` errors.** Before reporting that something is pushed or that CI is green, confirm `origin/<branch>` and the CI run's head SHA match the commit you mean.
 - **Ask before outward-facing or hard-to-undo actions:** merging, force-pushing, deleting branches, anything touching AWS or Neon.

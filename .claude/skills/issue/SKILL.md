@@ -26,13 +26,16 @@ gh pr list --state open --search "$ARGUMENTS in:body"
 
 ## 2. Claim it and set up a branch
 
-- **Isolation:** other agents may be working in this checkout. If the working tree has changes that aren't yours, or you're not on a clean `main`, do this work in a git worktree (EnterWorktree) instead of disturbing the other work.
-- Branch from an up-to-date `main`:
+Agents usually run in parallel, each in its own long-lived worktree (`claude-01`, `claude-02`, …; see `/reset-worktree`).
+
+- **Clean tree:** if `git status --porcelain` shows changes, stop and ask. Don't mix this issue into someone else's work. In an agent worktree, suggest running `/reset-worktree` first.
+- **Not already taken:** `git worktree list` shows every local branch in use. If a branch for this issue (`*/$ARGUMENTS-*`) is checked out in another worktree, another agent is on it: stop and report.
+- Branch from the latest `origin/main` (not local `main`, which may be checked out in another worktree):
   ```sh
-  git switch main && git pull --ff-only origin main
-  git switch -c <type>/$ARGUMENTS-<short-slug>   # type: feat | fix | chore | docs | refactor
+  git fetch origin
+  git switch --no-track -c <type>/$ARGUMENTS-<short-slug> origin/main   # type: feat | fix | chore | docs | refactor
   ```
-- Claim the issue so other agents skip it: `gh issue edit $ARGUMENTS --add-assignee @me`.
+- Claim the issue on GitHub: `gh issue edit $ARGUMENTS --add-assignee @me`.
 
 ## 3. Plan
 
