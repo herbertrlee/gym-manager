@@ -1,6 +1,6 @@
 ---
 name: issue
-description: Pick up a GitHub issue by number and carry it through to a ready-to-review PR. Reads the issue, branches, implements with tests, verifies the acceptance criteria, runs `make check`, pushes (verified), opens a PR that closes the issue, and confirms CI on the pushed commit. Invoke as `/issue <number>`. Also use to continue an issue that already has a branch or PR (e.g. to address review feedback).
+description: Pick up a GitHub issue by number and carry it through to a ready-to-review PR. Reads the issue, branches, implements with tests, verifies the acceptance criteria, runs `just check`, pushes (verified), opens a PR that closes the issue, and confirms CI on the pushed commit. Invoke as `/issue <number>`. Also use to continue an issue that already has a branch or PR (e.g. to address review feedback).
 argument-hint: <issue-number>
 ---
 
@@ -50,17 +50,17 @@ gh pr list --state open --search "$ARGUMENTS in:body"
   - new commands go in the Typer CLI
   - don't add tooling before it's needed
 - Write tests alongside the code, covering the new behavior and the edge cases the issue names.
-- If you changed the API, run `make openapi`.
+- If you changed the API, run `just openapi`.
 - If a decision in `docs/design.md` changed, update it.
 - Commit in logical steps. Each message gets an imperative subject (72 chars or fewer), a short "why" body, and the attribution trailer the session provides, if it provides one. Stage specific paths and check `git status --short` for strays.
 
 ## 5. Verify
 
 ```sh
-make check
+just check
 ```
 
-- `make check` must pass. Fix causes: don't weaken lint or type rules, and don't skip tests.
+- `just check` must pass. Fix causes: don't weaken lint or type rules, and don't skip tests.
 - Go through every acceptance criterion and confirm it's met, by running the code or a test where possible, not by assumption. If one can't be met, stop and explain why.
 
 ## 6. Push and open the PR
