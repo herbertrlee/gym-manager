@@ -9,7 +9,8 @@ export default defineConfig({
     // Mirror production, where CloudFront routes /api/* to the Lambda:
     // the SPA always calls same-origin /api, so there's no CORS anywhere.
     proxy: {
-      '/api': 'http://localhost:8000',
+      // Docker Compose points this at the api service.
+      '/api': process.env.API_PROXY_TARGET ?? 'http://localhost:8000',
     },
   },
 })

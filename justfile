@@ -7,6 +7,14 @@ setup:
     cd backend && uv sync
     cd frontend && npm ci
 
+# Run the whole app in Docker (Postgres, API on :8000, web on :5173) with hot reload
+dev:
+    docker compose watch
+
+# Stop the Docker stack (Postgres data is kept in a volume)
+down:
+    docker compose down
+
 # Start local Postgres (docker compose) and wait until it's healthy
 db:
     docker compose up -d --wait db
