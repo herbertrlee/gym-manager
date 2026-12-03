@@ -39,7 +39,7 @@ Out of scope for v1: notifications (web push, PWA install), students, promotion 
 - **Neon over Aurora DSQL.** DSQL has a free tier, but it's only partly Postgres-compatible: no foreign keys, limited DDL, and optimistic concurrency.
 - **Neon over self-hosted Postgres on EC2.** That's about $11/mo plus the ops work.
 - **Neon over DynamoDB.** DynamoDB is free, but it gives up relational modeling and SQLAlchemy.
-- **Container images over zip packages.** Local dev and prod run the same image, so there's no cross-compiling native deps for Lambda. The cost is ECR storage at a few cents per month: the one deliberate exception to $0. Lambda can only pull from a private ECR repo in the same region, so GHCR or ECR Public aren't options.
+- **Container images over zip packages.** Local dev and prod images are built from the same Dockerfile and base, so there's no cross-compiling native deps for Lambda. The cost is ECR storage at a few cents per month: the one deliberate exception to $0. Lambda can only pull from a private ECR repo in the same region, so GHCR or ECR Public aren't options.
 - **Terraform over CDK.** It builds on existing experience, so the new learning is AWS itself.
 - *Possible later demo:* an RDS + VPC Terraform module, deployed briefly and then torn down, documented in an ADR.
 
@@ -129,7 +129,8 @@ If notifications come back, the notes so far:
 **Lambda packaging: one container image** (`backend/Dockerfile`), built for arm64 and pushed to a private ECR repo tagged with the git SHA:
 - The base is `python:3.15-slim` plus the **Lambda Web Adapter** extension. The API Lambda runs plain `uvicorn`, exactly as locally, and the adapter turns Function URL events into HTTP requests. There's no Mangum and no Lambda-specific code path for the API.
 - The **session-materializer Lambda** uses the same image with a different command: Lambda's runtime interface client (`awslambdaric`) calls a normal handler function. One image means one build and one set of dependencies.
-- Local dev uses `docker compose` to run the same image against local Postgres, alongside the faster `just api` hot-reload loop.
+- The Dockerfile is multi-stage. Its `dev` target runs `uvicorn --reload` and exists today; the Lambda target will be added on the same base.
+- Local dev runs the full stack (Postgres, API, Vite) in Docker Compose with `just dev`. `docker compose watch` syncs source edits into the containers and rebuilds an image when its dependencies change. Syncing rather than bind-mounting keeps macOS `node_modules` and `.venv` out of the Linux containers. `just api` and `just web` still run on the host.
 - An ECR lifecycle policy keeps the last 3 images. Terraform sets each function's `image_uri` to the SHA tag, so one `terraform apply` ships infra and code together.
 
 **AWS resources (by module):**
@@ -141,7 +142,7 @@ If notifications come back, the notes so far:
 
 **Database:** one Neon project with a `main` branch for prod. The connection string lives in SSM. Migrations run with Alembic **straight from CI**: Neon is reachable over the internet, so no migration Lambda is needed. A step before deploy runs `alembic upgrade head`, and migrations must stay backward-compatible with the running code (expand/contract).
 
-**Environments:** a single `prod` env, plus local dev via `docker compose` (Postgres) and `uvicorn`. Local auth uses a stub JWT. A `dev` env is nearly free to add later, using a second Neon branch and an `envs/dev` Terraform root.
+**Environments:** a single `prod` env, plus local dev running the full stack in Docker Compose with watch (`just dev`). Migrations are applied manually with `just migrate`. Local auth uses a stub JWT. A `dev` env is nearly free to add later, using a second Neon branch and an `envs/dev` Terraform root.
 
 **GitHub Actions:**
 - **PR:** ruff, pyrefly, pytest (testcontainers Postgres, including the concurrent-claim test), a check that the generated TS client is up to date, frontend lint/typecheck/test/build, and an IaC plan/diff posted as a PR comment.

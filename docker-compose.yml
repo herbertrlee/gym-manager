@@ -15,5 +15,62 @@ services:
       timeout: 3s
       retries: 15
 
+  api:
+    build:
+      context: backend
+      target: dev
+    environment:
+      GYM_DATABASE_URL: postgresql+psycopg://gym:gym@db:5432/gym_manager
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    develop:
+      watch:
+        # uvicorn --reload picks up synced files.
+        - action: sync
+          path: backend/src
+          target: /app/src
+        - action: sync
+          path: backend/migrations
+          target: /app/migrations
+        - action: rebuild
+          path: backend/pyproject.toml
+        - action: rebuild
+          path: backend/uv.lock
+
+  web:
+    build:
+      context: frontend
+    environment:
+      API_PROXY_TARGET: http://api:8000
+    ports:
+      - "5173:5173"
+    depends_on:
+      - api
+    develop:
+      watch:
+        # Vite HMR picks up synced files. src/client is generated in the container.
+        - action: sync
+          path: frontend/src
+          target: /app/src
+          ignore:
+            - client/
+        - action: sync
+          path: frontend/index.html
+          target: /app/index.html
+        # Restarting regenerates the API client and reloads the Vite config.
+        - action: sync+restart
+          path: frontend/openapi.json
+          target: /app/openapi.json
+        - action: sync+restart
+          path: frontend/vite.config.ts
+          target: /app/vite.config.ts
+        - action: rebuild
+          path: frontend/package.json
+        - action: rebuild
+          path: frontend/package-lock.json
+
 volumes:
   pgdata:

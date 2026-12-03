@@ -15,14 +15,23 @@ It's a portfolio and learning project. The design, its decisions and their trade
 Prerequisites: [just](https://github.com/casey/just) (`brew install just`), [uv](https://docs.astral.sh/uv/), Node 22+, and a Docker runtime (e.g. OrbStack).
 
 ```sh
+just dev       # Postgres, FastAPI on :8000 and Vite on :5173, all in Docker with hot reload
+just migrate   # in a second terminal: apply migrations (after the first start, and when there are new ones)
+```
+
+Open http://localhost:5173 (API docs are at http://localhost:8000/docs). Code edits are picked up live, and changing a dependency file rebuilds that service. `just down` stops everything and keeps the Postgres data.
+
+To run the API and frontend on the host instead:
+
+```sh
 just setup     # install backend + frontend deps
 just db        # start Postgres in Docker
 just migrate   # apply migrations
-just api       # FastAPI on http://localhost:8000  (docs at /docs)
+just api       # FastAPI on http://localhost:8000
 just web       # Vite on http://localhost:5173 (in a second terminal)
 ```
 
-Open http://localhost:5173. The home page calls `/api/health` through the Vite proxy, which mirrors how CloudFront routes `/api/*` in production.
+Both ways use the same ports, so run one at a time. Either way, the home page calls `/api/health` through the Vite proxy, which mirrors how CloudFront routes `/api/*` in production.
 
 Other commands: `just test`, `just lint`, `just check` (everything CI runs), and `just openapi`. Run `just openapi` after changing the API, then commit `frontend/openapi.json`.
 

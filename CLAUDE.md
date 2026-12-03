@@ -12,8 +12,9 @@ A web app for BJJ coaches: class schedule, first-come-first-served cover request
 
 Run everything through `just` from the repo root (`just --list` lists the recipes):
 
-- `just db` / `just migrate`: start local Postgres (Docker) and apply migrations
-- `just api` / `just web`: dev servers on :8000 and :5173. Vite proxies `/api` to the API.
+- `just dev`: run the whole app (Postgres, API on :8000, web on :5173) in Docker Compose with hot reload. Run `just migrate` after the first start; migrations never run automatically. `just down` stops it and keeps the data.
+- `just db` / `just migrate`: start only local Postgres (Docker) and apply migrations
+- `just api` / `just web`: the same dev servers on the host instead of in Docker. Vite proxies `/api` to the API.
 - `just check`: everything CI runs (ruff format + lint, pyrefly, stale `openapi.json` check, pytest, oxlint, tsc, vite build). CI calls the same recipes, so change a check in the `justfile`, not in the workflow. **Run it before every commit.**
 - `just openapi`: re-export `frontend/openapi.json` after any API change and commit it. CI fails if it's stale.
 
