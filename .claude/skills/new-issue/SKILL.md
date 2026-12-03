@@ -50,7 +50,7 @@ and constraints (budget, conventions). Assume the reader hasn't seen any prior c
 
 ## Acceptance criteria
 - [ ] Observable, verifiable outcomes (behavior, API responses, tests that must exist)
-- [ ] `make check` passes; new behavior is covered by tests
+- [ ] `just check` passes; new behavior is covered by tests
 - [ ] `frontend/openapi.json` regenerated (if the API changed)
 - [ ] `docs/design.md` updated (if a decision changed)
 

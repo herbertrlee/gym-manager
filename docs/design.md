@@ -129,7 +129,7 @@ If notifications come back, the notes so far:
 **Lambda packaging: one container image** (`backend/Dockerfile`), built for arm64 and pushed to a private ECR repo tagged with the git SHA:
 - The base is `python:3.15-slim` plus the **Lambda Web Adapter** extension. The API Lambda runs plain `uvicorn`, exactly as locally, and the adapter turns Function URL events into HTTP requests. There's no Mangum and no Lambda-specific code path for the API.
 - The **session-materializer Lambda** uses the same image with a different command: Lambda's runtime interface client (`awslambdaric`) calls a normal handler function. One image means one build and one set of dependencies.
-- Local dev uses `docker compose` to run the same image against local Postgres, alongside the faster `make api` hot-reload loop.
+- Local dev uses `docker compose` to run the same image against local Postgres, alongside the faster `just api` hot-reload loop.
 - An ECR lifecycle policy keeps the last 3 images. Terraform sets each function's `image_uri` to the SHA tag, so one `terraform apply` ships infra and code together.
 
 **AWS resources (by module):**

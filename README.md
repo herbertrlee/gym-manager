@@ -12,19 +12,19 @@ It's a portfolio and learning project. The design, its decisions and their trade
 
 ## Local development
 
-Prerequisites: [uv](https://docs.astral.sh/uv/), Node 22+, and a Docker runtime (e.g. OrbStack).
+Prerequisites: [just](https://github.com/casey/just) (`brew install just`), [uv](https://docs.astral.sh/uv/), Node 22+, and a Docker runtime (e.g. OrbStack).
 
 ```sh
-make setup     # install backend + frontend deps
-make db        # start Postgres in Docker
-make migrate   # apply migrations
-make api       # FastAPI on http://localhost:8000  (docs at /docs)
-make web       # Vite on http://localhost:5173 (in a second terminal)
+just setup     # install backend + frontend deps
+just db        # start Postgres in Docker
+just migrate   # apply migrations
+just api       # FastAPI on http://localhost:8000  (docs at /docs)
+just web       # Vite on http://localhost:5173 (in a second terminal)
 ```
 
 Open http://localhost:5173. The home page calls `/api/health` through the Vite proxy, which mirrors how CloudFront routes `/api/*` in production.
 
-Other commands: `make test`, `make lint`, `make check` (everything CI runs), and `make openapi`. Run `make openapi` after changing the API, then commit `frontend/openapi.json`.
+Other commands: `just test`, `just lint`, `just check` (everything CI runs), and `just openapi`. Run `just openapi` after changing the API, then commit `frontend/openapi.json`.
 
 ## Repo layout
 
