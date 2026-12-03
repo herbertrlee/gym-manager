@@ -49,7 +49,12 @@
       "Bash(gh pr create *)",
       "Bash(gh pr edit *)",
       "Bash(gh issue edit *)",
-      "Bash(gh issue comment *)"
+      "Bash(gh issue comment *)",
+      "Bash(git merge --ff-only origin/main)",
+      "Bash(git merge --no-edit origin/main)",
+      "Bash(git merge --abort)",
+      "Bash(git worktree list *)",
+      "Bash(git rev-parse *)"
     ],
     "deny": [
       "Bash(git push --force *)",

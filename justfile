@@ -2,10 +2,10 @@
 default:
     @just --list
 
-# Install backend + frontend dependencies
+# Install backend + frontend dependencies exactly as locked
 setup:
     cd backend && uv sync
-    cd frontend && npm install
+    cd frontend && npm ci
 
 # Start local Postgres (docker compose) and wait until it's healthy
 db:
