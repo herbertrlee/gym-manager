@@ -54,8 +54,7 @@
       "Bash(git merge --no-edit origin/main)",
       "Bash(git merge --abort)",
       "Bash(git worktree list *)",
-      "Bash(git rev-parse *)",
-      "Bash(npm ci)"
+      "Bash(git rev-parse *)"
     ],
     "deny": [
       "Bash(git push --force *)",

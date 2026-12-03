@@ -41,12 +41,10 @@ git merge --ff-only origin/main || git merge --no-edit origin/main
 ## 4. Reinstall dependencies
 
 ```sh
-cd backend && uv sync
-cd frontend && npm ci
+just setup
 ```
 
-- Use `npm ci`, not `npm install`, so the installed packages match `package-lock.json` exactly and the lockfile doesn't change.
-- If a new dev or console script was added to `backend/pyproject.toml`, `uv sync` picks it up.
+- This runs `uv sync` in `backend/` and `npm ci` in `frontend/`, so the installed packages match the lockfiles exactly and the lockfiles don't change.
 
 ## 5. Report
 
